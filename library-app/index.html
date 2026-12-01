@@ -14,6 +14,7 @@
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
 .band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
@@ -79,6 +80,32 @@ input[type=text]{flex:1 1 200px}
 .addform input,.addform select{width:100%}
 .addform .btn{justify-self:start;padding:0 28px}
 @media(max-width:600px){.addform{grid-template-columns:minmax(0,1fr)}.tab{padding:16px 9px 14px}}
+.q{margin:10px 0 0;font:700 16px/1.55 "Shippori Mincho B1",serif}
+.q small{display:block;font:400 12px/1.4 "Zen Kaku Gothic New",sans-serif;color:var(--muted)}
+.rel{display:inline-block;margin-top:8px;font-size:13px;line-height:1.4;padding:4px 8px;border-radius:4px;background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+.rel.anti{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.prog{font-size:15px;color:var(--muted);margin:0 0 10px}
+.prog b{color:var(--ink);font-size:20px}
+.bar{height:6px;border-radius:3px;background:var(--line);margin:0 0 14px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.chip{min-height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--muted);font-family:inherit;font-size:14px;cursor:pointer}
+.chip[aria-pressed=true]{border-color:var(--ink);color:var(--ink);font-weight:700}
+.rlist{border-top:1px solid var(--line)}
+.rrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);scroll-margin-top:72px}
+.rrow .t{font:700 16px/1.4 "Shippori Mincho B1",serif;background:none;border:0;color:inherit;text-align:left;padding:0;cursor:pointer}
+.rrow .a{font-size:13px;color:var(--muted);margin-top:2px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{min-width:44px;min-height:44px;padding:0 12px;border:0;border-left:1px solid var(--line);background:var(--bg);color:var(--muted);font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.rmore{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+details.addwrap{margin:16px 0 0}
+details.addwrap summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;color:var(--muted)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;gap:12px;align-items:center;max-width:calc(100vw - 32px);padding:10px 10px 10px 16px;border-radius:10px;background:var(--ink);color:var(--bg);font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+.toast span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toast .btn{min-height:36px;background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+@media(max-width:600px){header.band{padding-top:calc(env(safe-area-inset-top,0px) + 18px)}h1{font-size:26px}.figs{gap:16px}.fig b{font-size:20px}.shelf{min-height:0;margin-top:8px;padding-top:18px}.spine{zoom:.66}.shelf-note{display:none}.rrow{grid-template-columns:minmax(0,1fr)}.seg button{flex:1}.addform{padding:12px}}
 .none{padding:36px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:6px}
 @media(max-width:600px){.shelf{min-height:200px}.figs{gap:18px}.card{grid-template-columns:22px minmax(0,1fr);gap:10px;padding:14px}}
 @media(prefers-reduced-motion:reduce){.spine{transition:none}}
@@ -103,6 +130,7 @@ input[type=text]{flex:1 1 200px}
   <p class="status" id="status">読み込み中…</p>
   <div id="list"></div>
 </div></main>
+<div class="toast" id="toast" hidden role="status"><span></span><button class="btn" data-act="undo">取り消す</button></div>
 
 <script>
 {
@@ -115,12 +143,14 @@ const SIZE={'文庫':[150,32],'新書':[176,28],'選書':[184,34]};
 const size=b=>SIZE[b.format]||[200,42];
 const TABS=[['new','新着'],['planned','購入予定'],['owned','購入済'],['already','既読'],['skipped','見送り']];
 const RATE={3:'良かった',2:'普通',1:'合わなかった'};
+const RATE_S={3:'良かった',2:'普通',1:'合わない'};
+const RFILTER=[['unrated','未評価'],['all','すべて'],['3','良かった'],['2','普通'],['1','合わない']];
 const rateOpts=sel=>[3,2,1].map(r=>`<option value="${r}"${sel===r?' selected':''}>${RATE[r]}</option>`).join('');
 const PRI={1:'高',2:'中',3:'低'};
 const yen=n=>Number.isFinite(n)?'¥'+n.toLocaleString('ja-JP'):'';
 const safeUrl=u=>typeof u==='string'&&u.startsWith('https://')?u:null;
 const now=()=>new Date().toISOString();
-let books=[],runs={},db=null,loaded=false,tab='new',form=null,confirmDel=null,pending=false,busy=new Set();
+let books=[],runs={},db=null,loaded=false,tab='new',form=null,confirmDel=null,pending=false,busy=new Set(),rfilter='unrated',openRow=null,undo=null,toastTimer=null;
 try{const t=localStorage.getItem('lib.tab');if(TABS.some(x=>x[0]===t))tab=t}catch(e){}
 
 const inTab=(b,t)=>t==='owned'?(b.status==='purchased'||b.status==='read'):t==='already'?b.status==='already_read':b.status===t;
@@ -175,19 +205,42 @@ function card(b){
   if(b.note&&b.status!=='planned')extra+=`<p class="reason"><b>${b.status==='already_read'?'一言':'メモ'}</b>${esc(b.note)}</p>`;
   return `<article class="card" id="b-${id}"><div class="mini" style="background:${bg};color:${fg}"><span>${esc(b.title)}</span></div><div>
 <div class="tags">${tags}</div><h3>${esc(b.title)}</h3>${b.subtitle?`<p class="sub">${esc(b.subtitle)}</p>`:''}
-<div class="meta">${people?`<div>${people}</div>`:''}${pub?`<div>${pub}</div>`:''}${orig}</div>
+<div class="meta">${people?`<div>${people}</div>`:''}${b.author_position?`<div>${esc(b.author_position)}</div>`:''}${pub?`<div>${pub}</div>`:''}${orig}</div>
+${b.question?`<p class="q"><small>この本の問い</small>${esc(b.question)}</p>`:''}${b.relation?.type?`<span class="rel${b.relation.type==='反論'?' anti':''}">${esc(b.relation.type)}${b.relation.to?`｜『${esc(b.relation.to)}』`:''}</span>`:''}
 ${b.why?`<p class="why">${esc(b.why)}</p>`:''}${b.caveat?`<p class="cav"><b>注意点</b>${esc(b.caveat)}</p>`:''}
 <div class="foot">${b.price_jpy!=null?`<span class="price">${yen(b.price_jpy)}<small>（本体）</small></span>`:''}${b.availability?`<span>${esc(b.availability)}</span>`:''}${amz}${ev}</div>
 ${extra}<div class="acts">${acts}</div></div></article>`;
 }
 
+function rrow(b){
+  const id=esc(b.id),dis=busy.has(b.id)?' disabled':'';
+  const more=openRow===b.id?`<div class="rmore"><input type="text" id="note-${id}" data-note="${id}" value="${esc(b.note)}" placeholder="一言（どこが良かった／合わなかったか）" maxlength="200">${b.source==='manual'?`<button class="btn" data-act="del" data-id="${id}"${dis}>${confirmDel===b.id?'もう一度押すと削除':'削除'}</button>`:`<button class="btn" data-act="new" data-id="${id}"${dis}>新着に戻す</button>`}</div>`:'';
+  return `<div class="rrow" id="b-${id}"><div><button class="t" data-act="rowtoggle" data-id="${id}" aria-expanded="${openRow===b.id}">${esc(b.title)}</button><div class="a">${esc(b.authors||'')}${b.note&&openRow!==b.id?`｜${esc(b.note)}`:''}</div></div><div class="seg" role="group" aria-label="評価">${[3,2,1].map(r=>`<button data-act="rate" data-r="${r}" data-id="${id}" aria-pressed="${b.rating===r}"${dis}>${RATE_S[r]}</button>`).join('')}</div>${more}</div>`;
+}
+function renderAlready(L){
+  const all=books.filter(b=>b.status==='already_read').sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+  const unrated=all.filter(b=>!b.rating).length,done=all.length-unrated;
+  const cnt=k=>k==='unrated'?unrated:k==='all'?all.length:all.filter(b=>String(b.rating)===k).length;
+  const f=rfilter==='unrated'&&!unrated?'all':rfilter;
+  const rows=all.filter(b=>f==='all'?true:f==='unrated'?!b.rating:String(b.rating)===f);
+  const add=`<details class="addwrap"${all.length?'':' open'}><summary>以前に読んだ本を登録する</summary><form class="addform" id="addRead"><p>登録した本は今後の選書から外れ、評価は次回の選書方針に使われます。</p><label>書名<input type="text" id="ar-title" required maxlength="200"></label><label>著者<input type="text" id="ar-author" maxlength="200"></label><label>評価<select id="ar-rate">${rateOpts(3)}</select></label><label>一言<input type="text" id="ar-note" maxlength="200"></label><button class="btn pri">登録</button></form></details>`;
+  const head=all.length?`<p class="prog"><b>${done}</b> / ${all.length}冊を評価済み${unrated?`。残り${unrated}冊`:''}</p><div class="bar"><i style="width:${all.length?Math.round(done/all.length*100):0}%"></i></div><div class="chips">${RFILTER.map(([k,l])=>`<button class="chip" data-rf="${k}" aria-pressed="${k===f}">${l} ${cnt(k)}</button>`).join('')}</div>`:'';
+  const list=rows.length?`<div class="rlist">${rows.map(rrow).join('')}</div>`:`<div class="none">${all.length?'この条件の本はありません。':'既読の本はまだありません。新着の「既読」か、下の欄から登録できます。'}</div>`;
+  L.innerHTML=head+list+add;
+}
+function showToast(text){
+  const t=$('#toast');t.querySelector('span').textContent=text;t.hidden=false;
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true;undo=null},6000);
+}
+
 function renderList(){
   const L=$('#list');
   if(!loaded)return;
-  const add=tab==='already'?`<form class="addform" id="addRead"><h2>以前に読んだ本を登録する</h2><p>登録した本は今後の選書から外れ、評価は次回の選書方針に使われます。</p><label>書名<input type="text" id="ar-title" required maxlength="200"></label><label>著者<input type="text" id="ar-author" maxlength="200"></label><label>評価<select id="ar-rate">${rateOpts(3)}</select></label><label>一言<input type="text" id="ar-note" maxlength="200"></label><button class="btn pri">登録</button></form>`:'';
+  const add='';
   if(!books.length&&tab!=='already'){L.innerHTML='<div class="none">まだ選書がありません。定期実行の選書がここに「新着」として届きます。</div>';return}
   const rows=books.filter(b=>inTab(b,tab));
   if(!rows.length){L.innerHTML=add+`<div class="none">${{new:'未判断の新着はありません。次の定期選書を待つか、見送りから戻せます。',planned:'購入予定はまだありません。',owned:'購入済の本はまだありません。',already:'既読の本はまだありません。新着の「既読」か、上の欄から登録できます。',skipped:'見送った本はありません。'}[tab]}</div>`;return}
+  if(tab==='already')return renderAlready(L);
   if(tab==='new'){
     const g={};rows.forEach(b=>(g[b.run_id||'—']??=[]).push(b));
     L.innerHTML=Object.keys(g).sort().reverse().map(r=>{const run=runs[r];const items=g[r].sort((a,b)=>(a.slot==='explore')-(b.slot==='explore'));
@@ -211,12 +264,16 @@ async function write(id,patch){
 const move=(id,status,extra={})=>write(id,{status,status_changed_at:now(),...extra});
 
 document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-tab],[data-act],[data-go]');if(!t)return;
+  const t=e.target.closest('[data-tab],[data-act],[data-go],[data-rf]');if(!t)return;
+  if(t.dataset.rf){rfilter=t.dataset.rf;openRow=null;renderList();return}
   if(t.dataset.tab){tab=t.dataset.tab;form=null;confirmDel=null;try{localStorage.setItem('lib.tab',tab)}catch(_){}render();return}
   if(t.dataset.go){tab='planned';render();const c=document.getElementById('b-'+t.dataset.go);if(c){c.scrollIntoView({behavior:'smooth',block:'center'});c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),1600)}return}
   const id=t.dataset.id,a=t.dataset.act;
   if(a==='form-skip'||a==='form-already'){form={id,kind:a.slice(5)};renderList();document.getElementById('f-'+id)?.focus();return}
   if(a==='formcancel'){form=null;renderList();return}
+  if(a==='rowtoggle'){openRow=openRow===id?null:id;confirmDel=null;renderList();if(openRow)document.getElementById('note-'+id)?.focus();return}
+  if(a==='rate'){const b=books.find(x=>x.id===id);if(!b)return;const r=Number(t.dataset.r),prev=b.rating??null,next=prev===r?null:r;undo={id,prev};write(id,{rating:next});showToast(`『${b.title}』を${next?'「'+RATE_S[next]+'」':'未評価'}にしました`);return}
+  if(a==='undo'){if(undo){write(undo.id,{rating:undo.prev});undo=null}$('#toast').hidden=true;return}
   if(a==='del'){if(confirmDel!==id){confirmDel=id;renderList();return}confirmDel=null;return remove(id)}
   if(a==='plan')return move(id,'planned',{priority:2});
   if(['new','planned','purchased','read'].includes(a))return move(id,a);
