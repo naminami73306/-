@@ -72,6 +72,13 @@ textarea{width:100%;min-height:64px;resize:vertical}
 input[type=text]{flex:1 1 200px}
 .reason{margin-top:8px;font-size:14px}
 .reason b{margin-right:6px}
+.addform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end;padding:16px;border:1px solid var(--line);border-radius:6px;background:var(--panel);margin-bottom:20px}
+.addform h2{grid-column:1/-1;margin:0;font-size:15px}
+.addform p{grid-column:1/-1;margin:0;font-size:14px;color:var(--muted)}
+.addform label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.addform input,.addform select{width:100%}
+.addform .btn{justify-self:start;padding:0 28px}
+@media(max-width:600px){.addform{grid-template-columns:minmax(0,1fr)}.tab{padding:16px 9px 14px}}
 .none{padding:36px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:6px}
 @media(max-width:600px){.shelf{min-height:200px}.figs{gap:18px}.card{grid-template-columns:22px minmax(0,1fr);gap:10px;padding:14px}}
 @media(prefers-reduced-motion:reduce){.spine{transition:none}}
@@ -106,16 +113,17 @@ const hash=s=>{let h=7;for(const ch of String(s))h=(h*31+ch.codePointAt(0))>>>0;
 const cloth=b=>CLOTH[hash(b.genre||b.title)%CLOTH.length];
 const SIZE={'文庫':[150,32],'新書':[176,28],'選書':[184,34]};
 const size=b=>SIZE[b.format]||[200,42];
-const TABS=[['new','新着'],['planned','購入予定'],['owned','購入済・読了'],['skipped','見送り']];
-const STATUS={new:'新着',planned:'購入予定',purchased:'購入済',read:'読了',skipped:'見送り'};
+const TABS=[['new','新着'],['planned','購入予定'],['owned','購入済'],['already','既読'],['skipped','見送り']];
+const RATE={3:'良かった',2:'普通',1:'合わなかった'};
+const rateOpts=sel=>[3,2,1].map(r=>`<option value="${r}"${sel===r?' selected':''}>${RATE[r]}</option>`).join('');
 const PRI={1:'高',2:'中',3:'低'};
 const yen=n=>Number.isFinite(n)?'¥'+n.toLocaleString('ja-JP'):'';
 const safeUrl=u=>typeof u==='string'&&u.startsWith('https://')?u:null;
 const now=()=>new Date().toISOString();
-let books=[],runs={},db=null,loaded=false,tab='new',skipOpen=null,pending=false,busy=new Set();
+let books=[],runs={},db=null,loaded=false,tab='new',form=null,confirmDel=null,pending=false,busy=new Set();
 try{const t=localStorage.getItem('lib.tab');if(TABS.some(x=>x[0]===t))tab=t}catch(e){}
 
-const inTab=(b,t)=>t==='owned'?(b.status==='purchased'||b.status==='read'):b.status===t;
+const inTab=(b,t)=>t==='owned'?(b.status==='purchased'||b.status==='read'):t==='already'?b.status==='already_read':b.status===t;
 const byDate=(a,b)=>String(b.status_changed_at||b.recommended_at||'').localeCompare(String(a.status_changed_at||a.recommended_at||''));
 
 function setStatus(msg,err){const s=$('#status');s.textContent=msg;s.className='status'+(err?' err':'');s.hidden=!msg}
@@ -138,7 +146,7 @@ function renderTabs(){
 
 function card(b){
   const[bg,fg]=cloth(b),id=esc(b.id);
-  const tags=[b.origin==='japanese'?'<span class="tag jp">和書</span>':'<span class="tag">邦訳</span>',b.slot==='explore'?'<span class="tag ex">探索枠</span>':'',b.genre?`<span class="tag">${esc(b.genre)}</span>`:'',b.status==='read'?'<span class="tag">読了</span>':''].join('');
+  const tags=[b.origin==='japanese'?'<span class="tag jp">和書</span>':b.origin==='translated'?'<span class="tag">邦訳</span>':'',b.source==='manual'?'<span class="tag">手で登録</span>':'',b.slot==='explore'?'<span class="tag ex">探索枠</span>':'',b.genre?`<span class="tag">${esc(b.genre)}</span>`:'',b.status==='read'?'<span class="tag">読了</span>':''].join('');
   const people=[b.authors&&`${esc(b.authors)} 著`,b.translators&&`${esc(b.translators)} 訳`].filter(Boolean).join('／');
   const pub=[b.publisher,b.format,b.published].filter(Boolean).map(esc).join('・');
   const orig=b.original_title?`<div>原著 <i>${esc(b.original_title)}</i>${b.original_year?`（${esc(b.original_year)}）`:''}</div>`:'';
@@ -147,8 +155,9 @@ function card(b){
   const dis=busy.has(b.id)?' disabled':'';
   let acts='',extra='';
   if(b.status==='new'){
-    acts=`<button class="btn pri" data-act="plan" data-id="${id}"${dis}>購入予定に入れる</button><button class="btn" data-act="skipform" data-id="${id}"${dis}>見送る</button>`;
-    if(skipOpen===b.id)extra=`<form class="row" data-skip="${id}"><input type="text" id="skip-${id}" placeholder="見送り理由（次回の選書に反映）" maxlength="200"><button class="btn pri"${dis}>見送りを確定</button><button type="button" class="btn" data-act="skipcancel" data-id="${id}">取消</button></form>`;
+    acts=`<button class="btn pri" data-act="plan" data-id="${id}"${dis}>購入予定に入れる</button><button class="btn" data-act="form-already" data-id="${id}"${dis}>既読</button><button class="btn" data-act="form-skip" data-id="${id}"${dis}>見送る</button>`;
+    if(form?.id===b.id&&form.kind==='skip')extra=`<form class="row" data-form="skip" data-id="${id}"><input type="text" id="f-${id}" placeholder="見送り理由（次回の選書に反映）" maxlength="200"><button class="btn pri"${dis}>見送りを確定</button><button type="button" class="btn" data-act="formcancel">取消</button></form>`;
+    if(form?.id===b.id&&form.kind==='already')extra=`<form class="row" data-form="already" data-id="${id}"><select id="r-${id}" aria-label="評価">${rateOpts(3)}</select><input type="text" id="f-${id}" placeholder="一言（どこが良かった／合わなかったか）" maxlength="200"><button class="btn pri"${dis}>既読として記録</button><button type="button" class="btn" data-act="formcancel">取消</button></form>`;
   }else if(b.status==='planned'){
     acts=`<button class="btn pri" data-act="purchased" data-id="${id}"${dis}>購入した</button><button class="btn" data-act="new" data-id="${id}"${dis}>新着に戻す</button>`;
     extra=`<div class="row"><label for="pri-${id}">優先度</label><select id="pri-${id}" data-pri="${id}"${dis}>${[1,2,3].map(p=>`<option value="${p}"${(b.priority||2)===p?' selected':''}>${PRI[p]}</option>`).join('')}</select></div><div class="row"><textarea id="note-${id}" data-note="${id}" placeholder="メモ（どこで買うか、なぜ読むか）" maxlength="1000">${esc(b.note)}</textarea></div>`;
@@ -156,11 +165,14 @@ function card(b){
     acts=`<button class="btn pri" data-act="read" data-id="${id}"${dis}>読了にする</button><button class="btn" data-act="planned" data-id="${id}"${dis}>購入予定に戻す</button>`;
   }else if(b.status==='read'){
     acts=`<button class="btn" data-act="purchased" data-id="${id}"${dis}>購入済に戻す</button>`;
+  }else if(b.status==='already_read'){
+    extra=`<p class="reason"><b>評価</b>${esc(RATE[b.rating]||'未記入')}</p>`;
+    acts=b.source==='manual'?`<button class="btn" data-act="del" data-id="${id}"${dis}>${confirmDel===b.id?'もう一度押すと削除':'削除'}</button>`:`<button class="btn" data-act="new" data-id="${id}"${dis}>新着に戻す</button>`;
   }else if(b.status==='skipped'){
     extra=b.skip_reason?`<p class="reason"><b>見送り理由</b>${esc(b.skip_reason)}</p>`:'';
     acts=`<button class="btn" data-act="new" data-id="${id}"${dis}>新着に戻す</button>`;
   }
-  if(b.note&&b.status!=='planned')extra+=`<p class="reason"><b>メモ</b>${esc(b.note)}</p>`;
+  if(b.note&&b.status!=='planned')extra+=`<p class="reason"><b>${b.status==='already_read'?'一言':'メモ'}</b>${esc(b.note)}</p>`;
   return `<article class="card" id="b-${id}"><div class="mini" style="background:${bg};color:${fg}"><span>${esc(b.title)}</span></div><div>
 <div class="tags">${tags}</div><h3>${esc(b.title)}</h3>${b.subtitle?`<p class="sub">${esc(b.subtitle)}</p>`:''}
 <div class="meta">${people?`<div>${people}</div>`:''}${pub?`<div>${pub}</div>`:''}${orig}</div>
@@ -172,16 +184,17 @@ ${extra}<div class="acts">${acts}</div></div></article>`;
 function renderList(){
   const L=$('#list');
   if(!loaded)return;
-  if(!books.length){L.innerHTML='<div class="none">まだ選書がありません。定期実行の選書がここに「新着」として届きます。</div>';return}
+  const add=tab==='already'?`<form class="addform" id="addRead"><h2>以前に読んだ本を登録する</h2><p>登録した本は今後の選書から外れ、評価は次回の選書方針に使われます。</p><label>書名<input type="text" id="ar-title" required maxlength="200"></label><label>著者<input type="text" id="ar-author" maxlength="200"></label><label>評価<select id="ar-rate">${rateOpts(3)}</select></label><label>一言<input type="text" id="ar-note" maxlength="200"></label><button class="btn pri">登録</button></form>`:'';
+  if(!books.length&&tab!=='already'){L.innerHTML='<div class="none">まだ選書がありません。定期実行の選書がここに「新着」として届きます。</div>';return}
   const rows=books.filter(b=>inTab(b,tab));
-  if(!rows.length){L.innerHTML=`<div class="none">${{new:'未判断の新着はありません。次の定期選書を待つか、見送りから戻せます。',planned:'購入予定はまだありません。',owned:'購入済の本はまだありません。',skipped:'見送った本はありません。'}[tab]}</div>`;return}
+  if(!rows.length){L.innerHTML=add+`<div class="none">${{new:'未判断の新着はありません。次の定期選書を待つか、見送りから戻せます。',planned:'購入予定はまだありません。',owned:'購入済の本はまだありません。',already:'既読の本はまだありません。新着の「既読」か、上の欄から登録できます。',skipped:'見送った本はありません。'}[tab]}</div>`;return}
   if(tab==='new'){
     const g={};rows.forEach(b=>(g[b.run_id||'—']??=[]).push(b));
     L.innerHTML=Object.keys(g).sort().reverse().map(r=>{const run=runs[r];const items=g[r].sort((a,b)=>(a.slot==='explore')-(b.slot==='explore'));
       return `<section class="group"><h2>${esc(run?.run_at||g[r][0].recommended_at||r)} の選書（${items.length}冊）</h2>${run?.policy?`<p class="policy">${esc(run.policy)}</p>`:''}<div class="grid">${items.map(card).join('')}</div></section>`}).join('');
   }else{
     const s=tab==='planned'?rows.sort((a,b)=>(a.priority||2)-(b.priority||2)||byDate(a,b)):rows.sort(byDate);
-    L.innerHTML=`<div class="grid">${s.map(card).join('')}</div>`;
+    L.innerHTML=add+`<div class="grid">${s.map(card).join('')}</div>`;
   }
 }
 
@@ -199,18 +212,39 @@ const move=(id,status,extra={})=>write(id,{status,status_changed_at:now(),...ext
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('[data-tab],[data-act],[data-go]');if(!t)return;
-  if(t.dataset.tab){tab=t.dataset.tab;skipOpen=null;try{localStorage.setItem('lib.tab',tab)}catch(_){}render();return}
+  if(t.dataset.tab){tab=t.dataset.tab;form=null;confirmDel=null;try{localStorage.setItem('lib.tab',tab)}catch(_){}render();return}
   if(t.dataset.go){tab='planned';render();const c=document.getElementById('b-'+t.dataset.go);if(c){c.scrollIntoView({behavior:'smooth',block:'center'});c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),1600)}return}
   const id=t.dataset.id,a=t.dataset.act;
-  if(a==='skipform'){skipOpen=id;renderList();document.getElementById('skip-'+id)?.focus();return}
-  if(a==='skipcancel'){skipOpen=null;renderList();return}
+  if(a==='form-skip'||a==='form-already'){form={id,kind:a.slice(5)};renderList();document.getElementById('f-'+id)?.focus();return}
+  if(a==='formcancel'){form=null;renderList();return}
+  if(a==='del'){if(confirmDel!==id){confirmDel=id;renderList();return}confirmDel=null;return remove(id)}
   if(a==='plan')return move(id,'planned',{priority:2});
   if(['new','planned','purchased','read'].includes(a))return move(id,a);
 });
+async function remove(id){
+  if(!db||busy.has(id))return;
+  busy.add(id);render();
+  try{await db.collection('books').doc(id).delete();setStatus('')}
+  catch(e){setStatus('削除できませんでした。少し待ってからもう一度押してください。',true)}
+  finally{busy.delete(id);render()}
+}
+async function addRead(f){
+  const v=k=>(document.getElementById(k)?.value||'').trim();
+  const title=v('ar-title');if(!title||!db)return;
+  const id='read-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const btn=f.querySelector('button');btn.disabled=true;
+  try{await db.collection('books').doc(id).set({title,authors:v('ar-author')||null,rating:Number(v('ar-rate'))||null,note:v('ar-note'),status:'already_read',source:'manual',status_changed_at:now()});f.reset();setStatus('')}
+  catch(e){setStatus(e?.code==='quota_exceeded'?'ライブラリの保存上限に達しています。':'登録できませんでした。少し待ってからもう一度押してください。',true)}
+  finally{btn.disabled=false;document.activeElement?.blur();render()}
+}
 document.addEventListener('submit',e=>{
-  const f=e.target.closest('[data-skip]');if(!f)return;e.preventDefault();
-  const id=f.dataset.skip,r=(document.getElementById('skip-'+id)?.value||'').trim();
-  skipOpen=null;document.activeElement?.blur();move(id,'skipped',{skip_reason:r});
+  if(e.target.id==='addRead'){e.preventDefault();return addRead(e.target)}
+  const f=e.target.closest('[data-form]');if(!f)return;e.preventDefault();
+  const id=f.dataset.id,txt=(document.getElementById('f-'+id)?.value||'').trim();
+  const kind=f.dataset.form,rate=Number(document.getElementById('r-'+id)?.value)||null;
+  form=null;document.activeElement?.blur();
+  if(kind==='skip')move(id,'skipped',{skip_reason:txt});
+  else move(id,'already_read',{rating:rate,note:txt});
 });
 document.addEventListener('change',e=>{const p=e.target.dataset?.pri;if(p)write(p,{priority:Number(e.target.value)})});
 document.addEventListener('focusout',e=>{
