@@ -82,8 +82,8 @@ description: >
 | evidence | string[] | Claude | 書誌確認に使った URL（https のみ、1件以上） |
 | run_id | string | Claude | 登録した選書回 |
 | recommended_at | string | Claude | 登録日 `YYYY-MM-DD` |
-| status | "new"\|"planned"\|"purchased"\|"read"\|"already_read"\|"skipped" | 登録時 Claude、以後は人間 | 新着／購入予定／購入済／読了／既読（推薦より前に読んでいた）／見送り |
-| rating | 3\|2\|1\|null | 人間 | 既読の評価（3 良かった、2 普通、1 合わなかった） |
+| status | "new"\|"planned"\|"purchased"\|"reading"\|"read"\|"already_read"\|"skipped" | 登録時 Claude、以後は人間 | 新着／購入予定／購入済／読書中／読了／既読（推薦より前に読んでいた）／見送り |
+| rating | 3\|2\|1\|null | 人間 | 読了・既読の評価（3 良かった、2 普通、1 合わなかった） |
 | source | "manual"\|なし | 人間 | アプリで手登録した既読本 |
 | priority | 1\|2\|3 | 人間 | 購入予定の優先度（1 が高） |
 | note | string | 人間 | メモ（既読では一言感想） |
@@ -110,7 +110,7 @@ description: >
 
 - **除外集合**：`books` の全ドキュメント（状態不問）の isbn13・title・original_title、および直近10回分の `runs[*].rejected` の title。
   手登録の既読本は ISBN を持たないため、**書名の照合**で除外する（副題・上下巻表記・空白・括弧を除いて比較し、著者が一致すれば同一とみなす。文庫化・改題で書名が変わった版も同一扱い）。
-- **正のシグナル**：status が planned／purchased／read の本の genre・why・note。read はとくに重い。
+- **正のシグナル**：status が planned／purchased／reading／read の本の genre・why・note。read はとくに重く、rating が付いていれば既読と同じ規則で読み分ける。
 - **既読のシグナル**：already_read は「推薦前から関心領域に入っていた本」であり、評価で読み分ける。rating 3 は read と同等の強い正、2 は弱い正、1 は note を負のシグナルとして扱う。rating が null（Obsidian などから一括登録した読書歴）は、除外に使い、ジャンル・著者の傾向を弱い正として読む。
 - **読書歴の傾向**：既読が多い場合は、著者・出版社系統・書名の型（例「〜の世界史」）の偏りを数え、既に厚い領域は「その一段先」（同じ問いをより専門的に扱う本、著者が依拠した原典）を狙う。同じ層の本を足さない。
 - **要約本・入門本の既読**：既読に要約本・入門本（例『「超」入門 失敗の本質』）があれば、その原典は除外せず、むしろ候補にしてよい。ただし why でその関係を明記する。
