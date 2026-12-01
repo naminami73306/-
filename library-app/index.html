@@ -1,0 +1,232 @@
+<title>購入予定ライブラリ</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday
+   IDEA 書店の棚: 選んだ本が背表紙になって棚に並び、下に選書票が積まれる
+   PICTURE 購入予定の本を背表紙で並べた藍の棚（縦書きの書名、版型で高さが変わる）
+   COLOUR 白地と墨、藍の棚帯、布装の6色、朱は判断ボタンと探索枠だけ
+   TYPE Shippori Mincho B1 + Zen Kaku Gothic New
+   LAYOUT 上に棚帯（題と合計額が上段、棚が全幅）、下にタブと選書票の格子。携帯は棚を横スクロール */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121317);--ink:light-dark(#18181c,#ececef);--muted:light-dark(#5b5d68,#a2a4af);--line:light-dark(#e2e2e8,#2b2d35);--panel:light-dark(#f5f5f8,#1a1b21);--shelf:light-dark(#1f2a5c,#141a3a);--plank:light-dark(#3b4a90,#2c3773);--accent:light-dark(#c93c22,#ff6a4d);--ok:light-dark(#1f7a6d,#4fc1ad)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{background:var(--shelf);color:#f4f1ea;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 28px);padding-bottom:0}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 32px}
+h1{font:800 clamp(30px,4.4vw,46px)/1.05 "Shippori Mincho B1",serif;letter-spacing:-.02em;margin:0}
+.figs{display:flex;gap:28px;flex-wrap:wrap}
+.fig b{display:block;font:800 clamp(24px,3vw,32px)/1.1 "Shippori Mincho B1",serif;white-space:nowrap}
+.fig span{font-size:13px;color:#c9cbe0}
+.shelf{display:flex;align-items:flex-end;gap:3px;overflow-x:auto;min-height:236px;padding:28px 2px 0;border-bottom:12px solid var(--plank);margin-top:18px;scrollbar-width:thin}
+.spine{flex:0 0 auto;position:relative;border:0;border-radius:2px 2px 0 0;padding:14px 0 10px;cursor:pointer;display:flex;justify-content:center;font:700 14px/1.15 "Shippori Mincho B1",serif;box-shadow:inset -5px 0 0 rgba(0,0,0,.16),inset 2px 0 0 rgba(255,255,255,.14);transition:transform .15s}
+.spine:hover,.spine:focus-visible{transform:translateY(-8px);outline:none}
+.spine span{writing-mode:vertical-rl;text-orientation:mixed;overflow:hidden;max-height:100%;letter-spacing:.04em;white-space:nowrap;text-overflow:ellipsis}
+.spine i{position:absolute;bottom:8px;left:0;right:0;height:3px;background:currentColor;opacity:.35}
+.spine.p1::before{content:"";position:absolute;top:-14px;left:50%;width:6px;height:22px;margin-left:-3px;background:var(--accent);border-radius:0 0 2px 2px}
+.empty-shelf{align-self:stretch;flex:1;display:grid;place-items:center;border:1.5px dashed #5d6bb0;border-bottom:0;color:#c9cbe0;font-size:15px;padding:20px;text-align:center}
+.shelf-note{font-size:13px;color:#c9cbe0;padding:10px 0 16px}
+nav.band{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:4px;overflow-x:auto}
+.tab{border:0;background:none;color:var(--muted);font-family:inherit;font-weight:700;font-size:15px;line-height:1;padding:16px 14px 14px;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap;min-height:48px}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+.tab em{font-style:normal;font-weight:400;margin-left:6px}
+main.band{padding-block:24px 64px}
+.status{font-size:14px;color:var(--muted);margin:0 0 16px}
+.status.err{color:var(--accent)}
+.group{margin:0 0 28px}
+.group h2{font-family:inherit;font-weight:700;font-size:15px;line-height:1.4;color:var(--muted);margin:0 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.policy{font-size:14px;color:var(--muted);margin:-4px 0 14px;white-space:pre-line}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:16px}
+.card{display:grid;grid-template-columns:30px minmax(0,1fr);gap:14px;padding:16px;border:1px solid var(--line);border-radius:6px;background:var(--bg);scroll-margin-top:72px}
+.card.flash{outline:2px solid var(--accent)}
+.mini{border-radius:2px;display:flex;justify-content:center;padding:8px 0;font:700 12px/1.1 "Shippori Mincho B1",serif;max-height:150px;overflow:hidden}
+.mini span{writing-mode:vertical-rl;text-orientation:mixed;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:100%}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.tag{font-size:12px;line-height:1;padding:5px 8px;border-radius:99px;background:var(--panel);color:var(--muted)}
+.tag.ex{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.tag.jp{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.card h3{font:800 21px/1.3 "Shippori Mincho B1",serif;margin:0}
+.sub{font-size:14px;color:var(--muted);margin:2px 0 0}
+.meta{font-size:14px;margin:8px 0 0}
+.meta div{color:var(--muted)}
+.why{margin:10px 0 0;font-size:15px}
+.cav{margin:8px 0 0;font-size:14px;color:var(--muted)}
+.cav b{color:var(--ink);font-weight:700;margin-right:6px}
+.foot{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin-top:10px;font-size:14px}
+.price{font-weight:700;white-space:nowrap}
+.foot a{color:var(--muted)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.btn{font-family:inherit;font-weight:700;font-size:14px;line-height:1;min-height:40px;padding:0 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.5;cursor:wait}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;font-size:14px}
+select,textarea,input[type=text]{font-family:inherit;font-size:16px;line-height:1.4;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+textarea{width:100%;min-height:64px;resize:vertical}
+input[type=text]{flex:1 1 200px}
+.reason{margin-top:8px;font-size:14px}
+.reason b{margin-right:6px}
+.none{padding:36px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:6px}
+@media(max-width:600px){.shelf{min-height:200px}.figs{gap:18px}.card{grid-template-columns:22px minmax(0,1fr);gap:10px;padding:14px}}
+@media(prefers-reduced-motion:reduce){.spine{transition:none}}
+</style>
+
+<header class="band"><div class="wrap">
+  <div class="top">
+    <h1>購入予定ライブラリ</h1>
+    <div class="figs">
+      <div class="fig"><b id="fPlan">0冊</b><span>購入予定</span></div>
+      <div class="fig"><b id="fSum">¥0</b><span>本体合計</span></div>
+      <div class="fig"><b id="fNew">0冊</b><span>未判断の新着</span></div>
+    </div>
+  </div>
+  <div class="shelf" id="shelf" aria-label="購入予定の棚"></div>
+  <div class="shelf-note" id="shelfNote">背表紙を押すと選書票に移動します。栞は優先度「高」。</div>
+</div></header>
+
+<nav class="band"><div class="wrap tabs" id="tabs" role="tablist"></div></nav>
+
+<main class="band"><div class="wrap">
+  <p class="status" id="status">読み込み中…</p>
+  <div id="list"></div>
+</div></main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CLOTH=[['#b8432f','#fff'],['#d39a1f','#1d1a12'],['#1f7a6d','#fff'],['#5a6fb8','#fff'],['#7b3f6b','#fff'],['#3f4a52','#fff']];
+const hash=s=>{let h=7;for(const ch of String(s))h=(h*31+ch.codePointAt(0))>>>0;return h};
+const cloth=b=>CLOTH[hash(b.genre||b.title)%CLOTH.length];
+const SIZE={'文庫':[150,32],'新書':[176,28],'選書':[184,34]};
+const size=b=>SIZE[b.format]||[200,42];
+const TABS=[['new','新着'],['planned','購入予定'],['owned','購入済・読了'],['skipped','見送り']];
+const STATUS={new:'新着',planned:'購入予定',purchased:'購入済',read:'読了',skipped:'見送り'};
+const PRI={1:'高',2:'中',3:'低'};
+const yen=n=>Number.isFinite(n)?'¥'+n.toLocaleString('ja-JP'):'';
+const safeUrl=u=>typeof u==='string'&&u.startsWith('https://')?u:null;
+const now=()=>new Date().toISOString();
+let books=[],runs={},db=null,loaded=false,tab='new',skipOpen=null,pending=false,busy=new Set();
+try{const t=localStorage.getItem('lib.tab');if(TABS.some(x=>x[0]===t))tab=t}catch(e){}
+
+const inTab=(b,t)=>t==='owned'?(b.status==='purchased'||b.status==='read'):b.status===t;
+const byDate=(a,b)=>String(b.status_changed_at||b.recommended_at||'').localeCompare(String(a.status_changed_at||a.recommended_at||''));
+
+function setStatus(msg,err){const s=$('#status');s.textContent=msg;s.className='status'+(err?' err':'');s.hidden=!msg}
+
+function renderHead(){
+  const plan=books.filter(b=>b.status==='planned').sort((a,b)=>(a.priority||2)-(b.priority||2)||byDate(a,b));
+  const sum=plan.reduce((s,b)=>s+(Number.isFinite(b.price_jpy)?b.price_jpy:0),0);
+  const unknown=plan.filter(b=>!Number.isFinite(b.price_jpy)).length;
+  $('#fPlan').textContent=plan.length+'冊';
+  $('#fSum').textContent=yen(sum)+(unknown?'＋':'');
+  $('#fNew').textContent=books.filter(b=>b.status==='new').length+'冊';
+  const sh=$('#shelf');
+  if(!plan.length){sh.innerHTML='<div class="empty-shelf">まだ棚は空です。新着の選書票から「購入予定に入れる」を押すと、ここに背表紙が並びます。</div>';return}
+  sh.innerHTML=plan.map(b=>{const[bg,fg]=cloth(b),[h,w]=size(b);return `<button class="spine${b.priority===1?' p1':''}" data-go="${esc(b.id)}" style="height:${h}px;width:${w}px;background:${bg};color:${fg}" title="${esc(b.title)}"><span>${esc(b.title)}</span><i></i></button>`}).join('');
+}
+
+function renderTabs(){
+  $('#tabs').innerHTML=TABS.map(([k,l])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${k===tab}">${l}<em>${books.filter(b=>inTab(b,k)).length}</em></button>`).join('');
+}
+
+function card(b){
+  const[bg,fg]=cloth(b),id=esc(b.id);
+  const tags=[b.origin==='japanese'?'<span class="tag jp">和書</span>':'<span class="tag">邦訳</span>',b.slot==='explore'?'<span class="tag ex">探索枠</span>':'',b.genre?`<span class="tag">${esc(b.genre)}</span>`:'',b.status==='read'?'<span class="tag">読了</span>':''].join('');
+  const people=[b.authors&&`${esc(b.authors)} 著`,b.translators&&`${esc(b.translators)} 訳`].filter(Boolean).join('／');
+  const pub=[b.publisher,b.format,b.published].filter(Boolean).map(esc).join('・');
+  const orig=b.original_title?`<div>原著 <i>${esc(b.original_title)}</i>${b.original_year?`（${esc(b.original_year)}）`:''}</div>`:'';
+  const ev=(Array.isArray(b.evidence)?b.evidence:[]).map(safeUrl).filter(Boolean).map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener">書誌${i+1}</a>`).join('');
+  const amz=b.isbn13?`<a href="https://www.amazon.co.jp/s?k=${encodeURIComponent(b.isbn13)}" target="_blank" rel="noopener">Amazon</a>`:'';
+  const dis=busy.has(b.id)?' disabled':'';
+  let acts='',extra='';
+  if(b.status==='new'){
+    acts=`<button class="btn pri" data-act="plan" data-id="${id}"${dis}>購入予定に入れる</button><button class="btn" data-act="skipform" data-id="${id}"${dis}>見送る</button>`;
+    if(skipOpen===b.id)extra=`<form class="row" data-skip="${id}"><input type="text" id="skip-${id}" placeholder="見送り理由（次回の選書に反映）" maxlength="200"><button class="btn pri"${dis}>見送りを確定</button><button type="button" class="btn" data-act="skipcancel" data-id="${id}">取消</button></form>`;
+  }else if(b.status==='planned'){
+    acts=`<button class="btn pri" data-act="purchased" data-id="${id}"${dis}>購入した</button><button class="btn" data-act="new" data-id="${id}"${dis}>新着に戻す</button>`;
+    extra=`<div class="row"><label for="pri-${id}">優先度</label><select id="pri-${id}" data-pri="${id}"${dis}>${[1,2,3].map(p=>`<option value="${p}"${(b.priority||2)===p?' selected':''}>${PRI[p]}</option>`).join('')}</select></div><div class="row"><textarea id="note-${id}" data-note="${id}" placeholder="メモ（どこで買うか、なぜ読むか）" maxlength="1000">${esc(b.note)}</textarea></div>`;
+  }else if(b.status==='purchased'){
+    acts=`<button class="btn pri" data-act="read" data-id="${id}"${dis}>読了にする</button><button class="btn" data-act="planned" data-id="${id}"${dis}>購入予定に戻す</button>`;
+  }else if(b.status==='read'){
+    acts=`<button class="btn" data-act="purchased" data-id="${id}"${dis}>購入済に戻す</button>`;
+  }else if(b.status==='skipped'){
+    extra=b.skip_reason?`<p class="reason"><b>見送り理由</b>${esc(b.skip_reason)}</p>`:'';
+    acts=`<button class="btn" data-act="new" data-id="${id}"${dis}>新着に戻す</button>`;
+  }
+  if(b.note&&b.status!=='planned')extra+=`<p class="reason"><b>メモ</b>${esc(b.note)}</p>`;
+  return `<article class="card" id="b-${id}"><div class="mini" style="background:${bg};color:${fg}"><span>${esc(b.title)}</span></div><div>
+<div class="tags">${tags}</div><h3>${esc(b.title)}</h3>${b.subtitle?`<p class="sub">${esc(b.subtitle)}</p>`:''}
+<div class="meta">${people?`<div>${people}</div>`:''}${pub?`<div>${pub}</div>`:''}${orig}</div>
+${b.why?`<p class="why">${esc(b.why)}</p>`:''}${b.caveat?`<p class="cav"><b>注意点</b>${esc(b.caveat)}</p>`:''}
+<div class="foot">${b.price_jpy!=null?`<span class="price">${yen(b.price_jpy)}<small>（本体）</small></span>`:''}${b.availability?`<span>${esc(b.availability)}</span>`:''}${amz}${ev}</div>
+${extra}<div class="acts">${acts}</div></div></article>`;
+}
+
+function renderList(){
+  const L=$('#list');
+  if(!loaded)return;
+  if(!books.length){L.innerHTML='<div class="none">まだ選書がありません。定期実行の選書がここに「新着」として届きます。</div>';return}
+  const rows=books.filter(b=>inTab(b,tab));
+  if(!rows.length){L.innerHTML=`<div class="none">${{new:'未判断の新着はありません。次の定期選書を待つか、見送りから戻せます。',planned:'購入予定はまだありません。',owned:'購入済の本はまだありません。',skipped:'見送った本はありません。'}[tab]}</div>`;return}
+  if(tab==='new'){
+    const g={};rows.forEach(b=>(g[b.run_id||'—']??=[]).push(b));
+    L.innerHTML=Object.keys(g).sort().reverse().map(r=>{const run=runs[r];const items=g[r].sort((a,b)=>(a.slot==='explore')-(b.slot==='explore'));
+      return `<section class="group"><h2>${esc(run?.run_at||g[r][0].recommended_at||r)} の選書（${items.length}冊）</h2>${run?.policy?`<p class="policy">${esc(run.policy)}</p>`:''}<div class="grid">${items.map(card).join('')}</div></section>`}).join('');
+  }else{
+    const s=tab==='planned'?rows.sort((a,b)=>(a.priority||2)-(b.priority||2)||byDate(a,b)):rows.sort(byDate);
+    L.innerHTML=`<div class="grid">${s.map(card).join('')}</div>`;
+  }
+}
+
+const editing=()=>{const a=document.activeElement;return a&&$('#list').contains(a)&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)};
+function render(){renderHead();renderTabs();if(editing()){pending=true;return}pending=false;renderList()}
+
+async function write(id,patch){
+  if(!db||busy.has(id))return;
+  busy.add(id);render();
+  try{await db.collection('books').doc(id).update(patch);setStatus('')}
+  catch(e){setStatus(e?.code==='invalid_argument'?'この閲覧者には変更の権限がありません。':'保存できませんでした。少し待ってからもう一度押してください。',true)}
+  finally{busy.delete(id);render()}
+}
+const move=(id,status,extra={})=>write(id,{status,status_changed_at:now(),...extra});
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-tab],[data-act],[data-go]');if(!t)return;
+  if(t.dataset.tab){tab=t.dataset.tab;skipOpen=null;try{localStorage.setItem('lib.tab',tab)}catch(_){}render();return}
+  if(t.dataset.go){tab='planned';render();const c=document.getElementById('b-'+t.dataset.go);if(c){c.scrollIntoView({behavior:'smooth',block:'center'});c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),1600)}return}
+  const id=t.dataset.id,a=t.dataset.act;
+  if(a==='skipform'){skipOpen=id;renderList();document.getElementById('skip-'+id)?.focus();return}
+  if(a==='skipcancel'){skipOpen=null;renderList();return}
+  if(a==='plan')return move(id,'planned',{priority:2});
+  if(['new','planned','purchased','read'].includes(a))return move(id,a);
+});
+document.addEventListener('submit',e=>{
+  const f=e.target.closest('[data-skip]');if(!f)return;e.preventDefault();
+  const id=f.dataset.skip,r=(document.getElementById('skip-'+id)?.value||'').trim();
+  skipOpen=null;document.activeElement?.blur();move(id,'skipped',{skip_reason:r});
+});
+document.addEventListener('change',e=>{const p=e.target.dataset?.pri;if(p)write(p,{priority:Number(e.target.value)})});
+document.addEventListener('focusout',e=>{
+  const n=e.target.dataset?.note;
+  if(n){const b=books.find(x=>x.id===n),v=e.target.value.trim();if(b&&v!==(b.note||''))write(n,{note:v})}
+  setTimeout(()=>{if(pending&&!editing())render()},0);
+});
+
+async function start(){
+  try{db=await window.claude?.use?.('db')}catch(e){db=null}
+  if(!db){setStatus('このビューではライブラリのデータに接続できません。claude.ai にサインインして開いてください。',true);return}
+  const timer=setTimeout(()=>{if(!loaded)setStatus('データにまだ届きません。通信状況を確認してください。',true)},10000);
+  db.collection('books').onSnapshot(s=>{books=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache){clearTimeout(timer)}loaded=true;setStatus('');render()},
+    e=>{clearTimeout(timer);loaded=true;setStatus('ライブラリを読み込めませんでした（'+(e?.code||'error')+'）。ページを開き直してください。',true);render()});
+  db.collection('runs').onSnapshot(s=>{runs={};s.docs.forEach(d=>runs[d.id]=d.data());if(loaded)render()},()=>{});
+}
+render();start();
+}
+</script>
