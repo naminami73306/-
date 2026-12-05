@@ -145,6 +145,26 @@ count × 2 冊（既定10冊）を列挙する。制約：
 "[書名]" site:hanmoto.com OR site:kinokuniya.co.jp OR site:honto.jp OR site:amazon.co.jp
 ```
 
+**書誌 API を先に使う**（ISBN の取りこぼしを減らすため。ウェブ検索は API で取れなかった項目の補完に回す）
+
+1. **国立国会図書館サーチ OpenSearch**：書名と著者から ISBN・出版社・刊行年・巻次を取る。
+   ```
+   curl -sS -m 40 -G 'https://ndlsearch.ndl.go.jp/api/opensearch' \
+     --data-urlencode 'title=<書名>' --data-urlencode 'creator=<著者の姓>' --data-urlencode 'cnt=5'
+   ```
+   - 応答は RSS。`<item>` ごとに `dc:identifier xsi:type="dcndl:ISBN"`、`dc:publisher`、`dcterms:issued`、`dcndl:volume`、`<link>`（書誌ページ）を読む。`<link>` は evidence に使える。
+   - **並列で叩かない**。1件ずつ、間を3秒以上空ける。429 やタイムアウトは5秒・10秒・15秒と待って最大3回まで再試行する。
+   - 上下巻は巻次ごとに item が分かれる。isbn13 は上巻、format に「上下巻」と書く。
+2. **openBD**：NDL で得た ISBN をカンマ区切りでまとめて1回で引き、本体価格と刊行日を取る。
+   ```
+   curl -sS -m 30 'https://api.openbd.jp/v1/get?isbn=<ISBN>,<ISBN>,...'
+   ```
+   - 価格は `onix.ProductSupply.SupplyDetail.Price[].PriceAmount`（本体・円）。
+   - 収録されていない本は `null` が返る（中公文庫など）。**openBD にないことは棄却理由にしない**。
+   - `ProductAvailability` は「不明（99）」が多く、在庫の根拠にしない。
+3. **入手可能性**は API では判定できない。版元または書店のページを WebSearch で確認する（従来どおり）。
+4. 棄却理由「ISBN を確認できない」は、**NDL とウェブ検索の両方で取れなかったとき**に限る。NDL が 429・タイムアウトで答えなかった場合は、その旨を rejected の reason に書く（例「NDL 応答なし・ウェブ検索でも未確認」）。
+
 各候補で確認すること：
 
 1. **実在**：書名・著者・出版社・ISBN-13 が検索結果で確認できる。確認できない値は推論で埋めず、ISBN が取れなければ棄却。
